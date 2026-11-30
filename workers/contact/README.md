@@ -207,3 +207,52 @@ that matcher**, or presigned URLs for it will be redirected to the UI.
 Filestash was evaluated for this host and removed — its storage configuration
 lives in a multi-step Workflow wizard, and builds newer than `820c082f` rejected
 sessions created against a config copied from vps-1.
+
+## Résumé click notifications
+
+The navigation keeps its native PDF anchor. A trusted primary or middle click
+(including keyboard activation) starts a separate Turnstile challenge. A verified
+click sends one plain-text message to the fixed owner address. The default body
+gives the click time in UTC. If the visitor's clock is more than five minutes
+from the Worker's clock, the message labels the server receipt time instead.
+The optional checkbox shares approximate country, browser family, device type
+and a small/medium/large screen-width category. The choice lives in component
+state. No script, a blocked challenge, a network failure or a mail outage leaves
+the PDF available.
+
+`POST /resume-click` takes no body. Its headers are `X-Turnstile-Token`,
+`X-Resume-Click-Time` (epoch milliseconds), and, only after opt-in,
+`X-Resume-Share-Details` (screen category). The Worker checks the allowed
+origin, the verified hostname and the `resume_click` action. Only the opted-in
+branch reads the edge country and classifies the browser's HTTP user agent.
+The handler emits no request logs or analytics. Keep invocation logs, traces,
+and request-header Logpush off for this route. Static host access logging for
+the existing PDF is managed independently.
+
+Bind a dedicated D1 database as `RESUME_MAIL_BUDGET` and apply
+`resume-budget.sql`. One atomic reservation per proof, before the Brevo call,
+caps attempts at 20 per rolling hour across locations. The table holds at most
+20 one-use proof digests and timestamps. Expired reservations are pruned on
+the next verified request. Missing bindings or provider failures suppress
+the email. Contact submissions have a separate verification and rate limit.
+
+Beta uses `src/beta.js` and `wrangler.beta.toml`, which expose only this route
+to `https://beta.yashcodes.com`. Set `BREVO_API_KEY` and
+`TURNSTILE_SECRET_KEY` as encrypted secrets on **portfolio-resume-beta**. The
+Turnstile secret must match the public portfolio site key and allow the beta
+hostname. From this directory, the staging-only commands are:
+
+```sh
+wrangler d1 execute portfolio-resume-beta --config wrangler.beta.toml --remote --file resume-budget.sql
+wrangler deploy --config wrangler.beta.toml
+```
+
+The static CI build selects the beta endpoint for develop. For another build,
+`NEXT_PUBLIC_RESUME_ENDPOINT` overrides the contact Worker URL for this route
+alone. A future production rollout requires its own quota database, schema,
+privacy settings and an independent deployment of the updated contact Worker.
+
+Run the provider-mocked tests with `node --test workers/contact/test/resume-click.test.mjs`.
+For browser checks, serve a configured export and run
+`node scripts/verify-resume-click.mjs http://localhost:3000`. The browser
+checks intercept challenges and notification requests before they leave the browser.

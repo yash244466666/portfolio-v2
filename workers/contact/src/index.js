@@ -350,7 +350,7 @@ ${BRAND.resumeLabel}: ${BRAND.resumeUrl}
 ${BRAND.siteUrl}`
 }
 
-async function verifyTurnstile(token, secret, ip) {
+async function verifyTurnstile(token, secret, ip, expected) {
   const form = new FormData()
   form.append("secret", secret)
   form.append("response", token)
@@ -362,7 +362,8 @@ async function verifyTurnstile(token, secret, ip) {
   )
   if (!response.ok) return false
   const result = await response.json()
-  return result.success === true
+  return result.success === true && (!expected ||
+    (result.action === expected.action && result.hostname === expected.hostname))
 }
 
 /**
@@ -1001,10 +1002,100 @@ async function handleAdmin(request, env, origin) {
   return new Response("Not found", { status: 404 })
 }
 
+const RESUME_HEADERS = "X-Turnstile-Token, X-Resume-Click-Time, X-Resume-Share-Details"
+const SCREEN_SIZES = ["small", "medium", "large", "unknown"]
+const HOUR_MS = 60 * 60 * 1000
+
+function resumeBrowser(ua) {
+  if (/Edg(?:e|A|iOS)?\//i.test(ua)) return "Edge"
+  if (/OPR\/|Opera/i.test(ua)) return "Opera"
+  if (/Firefox\/|FxiOS\//i.test(ua)) return "Firefox"
+  if (/Chrome\/|CriOS\//i.test(ua)) return "Chrome"
+  if (/Safari\//i.test(ua)) return "Safari"
+  return "Unknown"
+}
+
+function resumeDevice(ua) {
+  if (/iPad|Tablet/i.test(ua) || (/Android/i.test(ua) && !/Mobile/i.test(ua))) return "Tablet"
+  if (/Mobile|iPhone|iPod/i.test(ua)) return "Phone"
+  if (/Windows NT|Macintosh|X11|CrOS/i.test(ua)) return "Computer"
+  return "Unknown"
+}
+
+// D1 executes the batch as a transaction. Reserve before contacting Brevo so
+// duplicate requests and ambiguous provider failures cannot send a second mail.
+// The only rows are one-use proof digests and reservation times, up to 20 total.
+async function reserveResumeEmail(db, token) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token))
+  const proof = Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, "0")).join("")
+  const now = Date.now()
+  const [, reservation] = await db.batch([
+    db.prepare("DELETE FROM resume_mail_budget WHERE reserved_at <= ?").bind(now - HOUR_MS),
+    db.prepare(`INSERT OR IGNORE INTO resume_mail_budget (proof, reserved_at)
+      SELECT ?, ? WHERE (SELECT COUNT(*) FROM resume_mail_budget) < 20`).bind(proof, now),
+  ])
+  return reservation.meta.changes === 1
+}
+
+export async function handleResumeClick(request, env, allowedOrigins) {
+  const origin = request.headers.get("Origin")
+  if (!allowedOrigins.includes(origin)) return new Response(null, { status: 403 })
+  const headers = { ...corsHeaders(origin), "Access-Control-Allow-Headers": RESUME_HEADERS, "Cache-Control": "no-store" }
+  const reply = status => new Response(null, { status, headers })
+  if (request.method === "OPTIONS") return reply(204)
+  if (request.method !== "POST") return reply(405)
+  if (request.body !== null) return reply(400)
+  const token = request.headers.get("X-Turnstile-Token")
+  if (!token || token.length > 2048) return reply(403)
+  const time = request.headers.get("X-Resume-Click-Time") || ""
+  const screen = request.headers.get("X-Resume-Share-Details")
+  if (!/^\d{13}$/.test(time) || (screen !== null && !SCREEN_SIZES.includes(screen))) return reply(400)
+  if (!env.BREVO_API_KEY || !env.TURNSTILE_SECRET_KEY || !env.RESUME_MAIL_BUDGET) return reply(503)
+
+  const received = Date.now()
+  try {
+    const human = await verifyTurnstile(token, env.TURNSTILE_SECRET_KEY, null, {
+      action: "resume_click", hostname: new URL(origin).hostname,
+    })
+    if (!human) return reply(403)
+    if (!await reserveResumeEmail(env.RESUME_MAIL_BUDGET, token)) return reply(429)
+  } catch {
+    return reply(503)
+  }
+
+  // A visitor's clock can be wrong. Label the fallback as receipt time.
+  const clicked = Number(time)
+  const lines = ["A visitor activated Download Resume.", Math.abs(received - clicked) <= 300_000
+    ? `Click time (UTC): ${new Date(clicked).toISOString()}`
+    : `Request received (UTC): ${new Date(received).toISOString()}`]
+  if (screen !== null) {
+    const ua = request.headers.get("User-Agent") || ""
+    const country = request.cf?.country
+    lines.push("", "Shared by the visitor:",
+      `Approximate country: ${/^[A-Z]{2}$/.test(country || "") && country !== "XX" ? country : "Unknown"}`,
+      `Browser family: ${resumeBrowser(ua)}`, `Device type: ${resumeDevice(ua)}`, `Screen size: ${screen}`)
+  }
+  try {
+    await sendBrevo(env.BREVO_API_KEY, {
+      sender: { email: SENDER_EMAIL, name: SENDER_NAME },
+      to: [{ email: OWNER_EMAIL, name: SENDER_NAME }],
+      subject: "Portfolio résumé link clicked",
+      textContent: lines.join("\n"),
+    })
+    return reply(204)
+  } catch {
+    return reply(502)
+  }
+}
+
 export default {
   async fetch(request, env, ctx) {
     const origin = request.headers.get("Origin")
     const originAllowed = Boolean(origin && ALLOWED_ORIGINS.includes(origin))
+
+    if (new URL(request.url).pathname === "/resume-click") {
+      return handleResumeClick(request, env, ALLOWED_ORIGINS)
+    }
 
     // Admin page: HTML, cookie sessions, no CORS involvement.
     if (request.url.includes("/admin") || request.url.includes("/manage")) {

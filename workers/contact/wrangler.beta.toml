@@ -1,0 +1,13 @@
+name = "portfolio-resume-beta"
+main = "src/beta.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+preview_urls = false
+
+[observability]
+enabled = false
+
+[[d1_databases]]
+binding = "RESUME_MAIL_BUDGET"
+database_name = "portfolio-resume-beta"
+database_id = "3845da23-36a2-4fb1-8cd5-c68b303e650e"

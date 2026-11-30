@@ -4,7 +4,7 @@ import { DownloadResumeButton } from "@/components/navigation/download-resume-bu
 
 export function NavigationActions() {
     return (
-        <div className="hidden md:flex items-center gap-2">
+        <div className="resume-nav-actions hidden md:flex items-center gap-2">
             <DownloadResumeButton />
         </div>
     )

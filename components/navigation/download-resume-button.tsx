@@ -1,10 +1,10 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useId, useRef, useState, type MouseEvent } from "react"
 import { Download } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { getButtonTexts, getPersonalInfo, isPlaceholderLink } from "@/lib/content/utils"
-import { logComponentEvent } from "@/lib/instrumentation"
+import { canNotifyResumeClick, notifyResumeClick } from "./resume-click"
 import { cn } from "@/lib/utils"
 
 const ABSOLUTE_URL_PATTERN = /^[a-z][a-z\d+.-]*:/i
@@ -28,6 +28,10 @@ interface DownloadResumeButtonProps {
  * new tab with a safe rel. Renders nothing when no usable resume URL is set.
  */
 export function DownloadResumeButton({ className }: DownloadResumeButtonProps) {
+    const [ready, setReady] = useState(false)
+    const [shareDetails, setShareDetails] = useState(false)
+    const verificationHost = useRef<HTMLDivElement>(null)
+    const noticeId = useId()
     const { resumeUrl, resumeFileName } = getPersonalInfo()
     const label = getButtonTexts().downloadResume || "Download Resume"
     // A pure initial value keeps the server render and first hydration render
@@ -37,6 +41,7 @@ export function DownloadResumeButton({ className }: DownloadResumeButtonProps) {
     )
 
     useEffect(() => {
+        setReady(canNotifyResumeClick)
         setIsExternal(resumeUrl ? isCrossOriginUrl(resumeUrl) : false)
     }, [resumeUrl])
 
@@ -44,25 +49,44 @@ export function DownloadResumeButton({ className }: DownloadResumeButtonProps) {
         return null
     }
 
+    function handleActivation(event: MouseEvent<HTMLAnchorElement>) {
+        const button = event.type === "auxclick" ? 1 : 0
+        if (!ready || !event.isTrusted || event.defaultPrevented || event.button !== button) return
+        if (verificationHost.current) {
+            void notifyResumeClick(verificationHost.current, shareDetails).catch(() => {})
+        }
+    }
+
     return (
-        <Button asChild className={cn(className)}>
-            <a
-                href={resumeUrl}
-                {...(isExternal
-                    ? { target: "_blank", rel: "noopener noreferrer" }
-                    : { download: resumeFileName || "" })}
-                onClick={() =>
-                    logComponentEvent("Navigation", {
-                        event: "download-resume",
-                        detail: { url: resumeUrl },
-                        throttleMs: 0,
-                    })
-                }
-            >
-                <Download aria-hidden="true" />
-                <span>{label}</span>
-            </a>
-        </Button>
+        <div className="relative flex flex-col items-stretch gap-1">
+            <Button asChild className={cn(className)}>
+                <a
+                    href={resumeUrl}
+                    {...(isExternal
+                        ? { target: "_blank", rel: "noopener noreferrer" }
+                        : { download: resumeFileName || "" })}
+                    aria-describedby={ready ? noticeId : undefined}
+                    onClick={handleActivation}
+                    onAuxClick={handleActivation}
+                >
+                    <Download aria-hidden="true" />
+                    <span>{label}</span>
+                </a>
+            </Button>
+            {ready && (
+                <details className="text-xs text-muted-foreground">
+                    <summary id={noticeId} className="cursor-pointer rounded-sm focus-visible:outline-ring">
+                        Emails Yash the click time
+                    </summary>
+                    <label className="absolute right-0 z-10 mt-2 flex w-64 max-w-full items-start gap-2 rounded-lg border bg-background p-3 text-foreground shadow-lg md:max-w-none">
+                        <input type="checkbox" checked={shareDetails} autoComplete="off"
+                            onChange={(event) => setShareDetails(event.target.checked)} />
+                        Also share my approximate country, browser family, device type and screen-size category with Yash.
+                    </label>
+                </details>
+            )}
+            <div ref={verificationHost} className="absolute right-0 top-full z-20" />
+        </div>
     )
 }
 
