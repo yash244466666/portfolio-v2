@@ -84,6 +84,9 @@ test("origin, route, schema, user verification and bindings fail closed", async 
   ]) assert.equal((await worker.fetch(request(headers), env)).status, status)
   assert.equal((await worker.fetch(request({}, { body: '{"to":"anyone"}' }), env)).status, 400)
   assert.equal((await beta.fetch(request({ Origin: "https://yashcodes.com" }), env)).status, 403)
+  for (const site of ["https://yashcodes.com", "https://www.yashcodes.com", "http://localhost:3000"]) {
+    assert.equal((await worker.fetch(request({ Origin: site }), env)).status, 403)
+  }
   assert.equal((await beta.fetch(new Request("https://worker.example/"), env)).status, 404)
   assert.equal((await beta.fetch(request({}, { method: "GET" }), env)).status, 405)
   assert.equal((await beta.fetch(request({}, { method: "OPTIONS" }), env)).status, 204)

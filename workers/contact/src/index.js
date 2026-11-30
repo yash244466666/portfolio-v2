@@ -1107,7 +1107,7 @@ export default {
     const originAllowed = Boolean(origin && ALLOWED_ORIGINS.includes(origin))
 
     if (new URL(request.url).pathname === "/resume-click") {
-      return handleResumeClick(request, env, ALLOWED_ORIGINS)
+      return handleResumeClick(request, env, ["https://beta.yashcodes.com"])
     }
 
     // Admin page: HTML, cookie sessions, no CORS involvement.
