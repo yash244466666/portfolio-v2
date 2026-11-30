@@ -1044,7 +1044,18 @@ export async function handleResumeClick(request, env, allowedOrigins) {
   const reply = status => new Response(null, { status, headers })
   if (request.method === "OPTIONS") return reply(204)
   if (request.method !== "POST") return reply(405)
-  if (request.body !== null) return reply(400)
+  // Some edge requests have an empty stream even when the browser sends no
+  // body. Reject actual bytes, without buffering an arbitrary request body.
+  if (Number(request.headers.get("Content-Length")) > 0) return reply(400)
+  if (request.body) {
+    try {
+      for await (const chunk of request.body) {
+        if (chunk.byteLength) return reply(400)
+      }
+    } catch {
+      return reply(400)
+    }
+  }
   const token = request.headers.get("X-Turnstile-Token")
   if (!token || token.length > 2048) return reply(403)
   const time = request.headers.get("X-Resume-Click-Time") || ""
