@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react"
 
 interface TurnstileOptions {
+  action?: string
   sitekey: string
   theme?: "light" | "dark" | "auto"
   size?: "normal" | "compact" | "flexible"
@@ -32,7 +33,7 @@ declare global {
 const SCRIPT_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
 let scriptPromise: Promise<void> | null = null
 
-function loadTurnstileScript(): Promise<void> {
+export function loadTurnstileScript(): Promise<void> {
   if (typeof window === "undefined") {
     return Promise.reject(new Error("Turnstile requires a browser"))
   }

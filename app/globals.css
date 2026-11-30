@@ -569,3 +569,7 @@ input[type="range"]::-moz-range-thumb {
     line-height: 1.6;
   }
 }
+
+/* The mobile menu needs JS. Expose its native PDF link in the header without it. */
+html:not(.js) .resume-nav-actions { display: flex; }
+html:not(.js) [aria-controls="mobile-navigation"] { display: none; }
