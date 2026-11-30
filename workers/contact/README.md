@@ -236,29 +236,15 @@ caps attempts at 20 per rolling hour across locations. The table holds at most
 the next verified request. Missing bindings or provider failures suppress
 the email. Contact submissions have a separate verification and rate limit.
 
-Beta uses `src/beta.js` and `wrangler.beta.toml`, which expose only this route
-to `https://beta.yashcodes.com`. On **portfolio-resume-beta**, set
-`TURNSTILE_SECRET_KEY` as an encrypted secret matching the public site's
-Turnstile widget and beta hostname. The Worker accepts two Brevo transports:
+The staging site sends résumé notifications to the existing **portfolio**
+contact Worker using its configured `NEXT_PUBLIC_CONTACT_ENDPOINT`. That
+Worker reuses its encrypted Brevo API key and Turnstile secret. Only
+`https://beta.yashcodes.com` is accepted for `/resume-click`; the other
+contact routes retain their existing origins. The shared Worker binds the
+staging database `portfolio-resume-beta` as `RESUME_MAIL_BUDGET`.
 
-- For the SMTP relay, set encrypted `BREVO_SMTP_LOGIN` and `BREVO_SMTP_KEY`.
-  The Worker sends using implicit TLS on port 465. Brevo's authorized-IP
-  policy applies to the Worker's outbound connection. Renew an expiring key
-  before the end of the staging period.
-- For the HTTP API, set encrypted `BREVO_API_KEY`. The Worker uses SMTP when
-  both SMTP secrets are present and attempts each notification only once.
-
-From this directory, the staging-only commands are:
-
-```sh
-wrangler d1 execute portfolio-resume-beta --config wrangler.beta.toml --remote --file resume-budget.sql
-wrangler deploy --config wrangler.beta.toml
-```
-
-The static CI build selects the beta endpoint for develop. For another build,
-`NEXT_PUBLIC_RESUME_ENDPOINT` overrides the contact Worker URL for this route
-alone. A future production rollout requires its own quota database, schema,
-privacy settings and an independent deployment of the updated contact Worker.
+For a local build, `NEXT_PUBLIC_RESUME_ENDPOINT` can override the contact
+endpoint. The isolated test Worker in `src/beta.js` is optional.
 
 Run the provider-mocked tests with `node --test workers/contact/test/*.test.mjs`.
 For browser checks, serve a configured export and run

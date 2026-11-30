@@ -22,9 +22,6 @@ env:
   # Public contact configuration, stored as repository variables (not secrets).
   # Unset variables build the mailto: fallback only.
   NEXT_PUBLIC_CONTACT_ENDPOINT: ${{ vars.NEXT_PUBLIC_CONTACT_ENDPOINT }}
-  # The staging export always uses its isolated résumé Worker. Contact keeps
-  # its existing endpoint. Production can use the contact Worker after rollout.
-  NEXT_PUBLIC_RESUME_ENDPOINT: ${{ (github.base_ref == 'develop' || github.ref == 'refs/heads/develop') && 'https://portfolio-resume-beta.fancy-smoke-21db.workers.dev' || vars.NEXT_PUBLIC_CONTACT_ENDPOINT }}
   NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
 
 jobs:
