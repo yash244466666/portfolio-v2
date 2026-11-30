@@ -59,6 +59,15 @@ test("time only by default, including concurrent replays of an accepted proof", 
   assert.match(sql.prepare("SELECT proof FROM resume_mail_budget").get().proof, /^[0-9a-f]{64}$/)
 })
 
+test("an empty edge body stream is a valid bodyless POST", async t => {
+  const { env, mail } = setup(t)
+  const stream = new ReadableStream({ start(controller) { controller.close() } })
+  const req = request({ "Content-Length": "0" }, { body: stream, duplex: "half" })
+  assert.ok(req.body)
+  assert.equal((await beta.fetch(req, env)).status, 204)
+  assert.equal(mail.length, 1)
+})
+
 test("explicit sharing adds only coarse fields", async t => {
   const { env, mail } = setup(t)
   assert.equal((await beta.fetch(request({ "X-Resume-Share-Details": "small" }), env)).status, 204)
