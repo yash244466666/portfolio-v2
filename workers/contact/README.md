@@ -237,10 +237,18 @@ the next verified request. Missing bindings or provider failures suppress
 the email. Contact submissions have a separate verification and rate limit.
 
 Beta uses `src/beta.js` and `wrangler.beta.toml`, which expose only this route
-to `https://beta.yashcodes.com`. Set `BREVO_API_KEY` and
-`TURNSTILE_SECRET_KEY` as encrypted secrets on **portfolio-resume-beta**. The
-Turnstile secret must match the public portfolio site key and allow the beta
-hostname. From this directory, the staging-only commands are:
+to `https://beta.yashcodes.com`. On **portfolio-resume-beta**, set
+`TURNSTILE_SECRET_KEY` as an encrypted secret matching the public site's
+Turnstile widget and beta hostname. The Worker accepts two Brevo transports:
+
+- For the SMTP relay, set encrypted `BREVO_SMTP_LOGIN` and `BREVO_SMTP_KEY`.
+  The Worker sends using implicit TLS on port 465. Brevo's authorized-IP
+  policy applies to the Worker's outbound connection. Renew an expiring key
+  before the end of the staging period.
+- For the HTTP API, set encrypted `BREVO_API_KEY`. The Worker uses SMTP when
+  both SMTP secrets are present and attempts each notification only once.
+
+From this directory, the staging-only commands are:
 
 ```sh
 wrangler d1 execute portfolio-resume-beta --config wrangler.beta.toml --remote --file resume-budget.sql
@@ -252,7 +260,7 @@ The static CI build selects the beta endpoint for develop. For another build,
 alone. A future production rollout requires its own quota database, schema,
 privacy settings and an independent deployment of the updated contact Worker.
 
-Run the provider-mocked tests with `node --test workers/contact/test/resume-click.test.mjs`.
+Run the provider-mocked tests with `node --test workers/contact/test/*.test.mjs`.
 For browser checks, serve a configured export and run
 `node scripts/verify-resume-click.mjs http://localhost:3000`. The browser
 checks intercept challenges and notification requests before they leave the browser.

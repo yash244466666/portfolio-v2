@@ -50,7 +50,7 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Test résumé notifications with mocked providers
-        run: node --test workers/contact/test/resume-click.test.mjs
+        run: node --test workers/contact/test/*.test.mjs
 
       - name: Type check
         run: ./node_modules/.bin/tsc --noEmit --incremental false

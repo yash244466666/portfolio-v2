@@ -96,6 +96,18 @@ test("origin, route, schema, user verification and bindings fail closed", async 
   assert.equal(mail.length, 0)
 })
 
+test("beta can verify a click with just the two SMTP bindings", async t => {
+  const { env, verification, mail } = setup(t)
+  delete env.BREVO_API_KEY
+  verification.success = false
+  env.BREVO_SMTP_KEY = "smtp-key"
+  assert.equal((await beta.fetch(request(), env)).status, 503)
+  env.BREVO_SMTP_LOGIN = "smtp-login"
+  assert.equal((await beta.fetch(request(), env)).status, 403)
+  assert.equal((await worker.fetch(request(), env)).status, 503)
+  assert.equal(mail.length, 0)
+})
+
 test("global rolling budget and provider failure count each attempted email once", async t => {
   const { env, sql, mail, failMail } = setup(t)
   failMail()

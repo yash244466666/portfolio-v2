@@ -1037,7 +1037,9 @@ async function reserveResumeEmail(db, token) {
   return reservation.meta.changes === 1
 }
 
-export async function handleResumeClick(request, env, allowedOrigins) {
+export async function handleResumeClick(request, env, allowedOrigins, sendMail = env.BREVO_API_KEY
+  ? mail => sendBrevo(env.BREVO_API_KEY, mail)
+  : null) {
   const origin = request.headers.get("Origin")
   if (!allowedOrigins.includes(origin)) return new Response(null, { status: 403 })
   const headers = { ...corsHeaders(origin), "Access-Control-Allow-Headers": RESUME_HEADERS, "Cache-Control": "no-store" }
@@ -1061,7 +1063,7 @@ export async function handleResumeClick(request, env, allowedOrigins) {
   const time = request.headers.get("X-Resume-Click-Time") || ""
   const screen = request.headers.get("X-Resume-Share-Details")
   if (!/^\d{13}$/.test(time) || (screen !== null && !SCREEN_SIZES.includes(screen))) return reply(400)
-  if (!env.BREVO_API_KEY || !env.TURNSTILE_SECRET_KEY || !env.RESUME_MAIL_BUDGET) return reply(503)
+  if (!sendMail || !env.TURNSTILE_SECRET_KEY || !env.RESUME_MAIL_BUDGET) return reply(503)
 
   const received = Date.now()
   try {
@@ -1087,7 +1089,7 @@ export async function handleResumeClick(request, env, allowedOrigins) {
       `Browser family: ${resumeBrowser(ua)}`, `Device type: ${resumeDevice(ua)}`, `Screen size: ${screen}`)
   }
   try {
-    await sendBrevo(env.BREVO_API_KEY, {
+    await sendMail({
       sender: { email: SENDER_EMAIL, name: SENDER_NAME },
       to: [{ email: OWNER_EMAIL, name: SENDER_NAME }],
       subject: "Portfolio résumé link clicked",
